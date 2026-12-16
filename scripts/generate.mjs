@@ -7,7 +7,7 @@
 // - operations.ts: one method per operationId (camelCase) on GeneratedOperations, typed by indexing schema.ts.
 //   Every call goes through this.request (hand-written in src/client.ts): auth, retries, idempotency key, errors.
 //
-// The spec is produced by the backend (manage.py spectacular --format openapi-json); see the README.
+// The spec is the live API's document; see the README.
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -27,8 +27,6 @@ const EXTRA_PAID = new Set(["purchase_credits"]);
 
 // Paid POSTs whose server replays the first answer for a repeated Idempotency-Key (24 h), so retrying one after a
 // 5xx or a dropped connection cannot start or charge a second job. Every other POST is retried on 429 only.
-// Source: backend public_apis/v2/lifecycle.py (create, clone, translate) and public_apis/video_generation_views/*
-// (the v1 creators), which call public_apis.idempotency.
 const REPLAYS_IDEMPOTENCY_KEY = new Set([
   "create_video",
   "clone_video",
