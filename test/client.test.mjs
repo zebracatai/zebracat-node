@@ -73,6 +73,17 @@ test("API key header, user agent and request id", async () => {
   assert.equal(call.headers["x-request-id"].length, 32);
 });
 
+test("a price and a changed post reach their routes", async () => {
+  const client = makeClient();
+  stub.on("GET", `${API}/video/price`, { status: 200, body: { usd: "30.00", credits: 150 } });
+  stub.on("PATCH", `${API}/scheduling/posts/7`, { status: 200, body: { success: true } });
+  assert.equal((await client.priceVideo({ seconds: 30 })).usd, "30.00");
+  await client.updatePost(7, { caption: "New words" });
+  const [price, post] = stub.calls();
+  assert.deepEqual(price.query, { seconds: "30" });
+  assert.deepEqual(JSON.parse(post.body), { caption: "New words" });
+});
+
 test("API key from the environment", async () => {
   process.env.ZEBRACAT_API_KEY = "sk-env";
   try {

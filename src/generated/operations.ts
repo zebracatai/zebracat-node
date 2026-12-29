@@ -53,7 +53,7 @@ export abstract class GeneratedOperations {
    * **Request body (all optional):**
    * - `name` — A human-readable label for the key (e.g. `Production`, `Testing`). Defaults to an empty string when omitted.
    *
-   * A new key starts with `is_active=true`, `usage=0`, and `credit=0`. Funding the account is done separately via the Billing endpoints (`POST /api/public/credits/purchase`); the dollar balance is shared across all of the account's keys.
+   * A new key starts with `is_active=true`, `usage=0`, and `credit=0`. Funding the account is done separately via the Billing endpoints (`POST /api/public/credit/purchase`); the dollar balance is shared across all of the account's keys.
    *
    * `POST /api/v1/public/api_keys`
    */
@@ -97,9 +97,22 @@ export abstract class GeneratedOperations {
   }
 
   /**
+   * Reset All API Keys
+   *
+   * Give every API key of the account a new value. The old values stop working at once; each key keeps its id, name, limits and usage. The answer lists the account's keys with their new full `api_key` values, shown this once: store them and update your integrations.
+   *
+   * Dashboard login only: a call made with an API key is refused (403).
+   *
+   * `POST /api/v1/public/api_keys/reset`
+   */
+  resetApiKeys(options?: RequestOptions): Promise<Ops["reset_api_keys"]["responses"]["200"]["content"]["application/json"]> {
+    return this.request(OPERATIONS.reset_api_keys, { path: {  }, params: undefined, options });
+  }
+
+  /**
    * Make a music track from a description
    *
-   * Makes an original track (ElevenLabs Music) from your description: genre, mood, instruments, tempo. `seconds` 10 to 300 (default 30); `instrumental: true` for no vocals. Price: 30 AI credits per started minute. Held at the start, charged when the track is made, released if it fails; an API key pays dollars. Paid plans only: an OAuth login on a free or AppSumo plan answers 402 `upgrade_required`. Answers **202** with `media_id`; read GET /media/{media_id}: `result.url` is the mp3 (also saved to your library).
+   * Makes an original track (ElevenLabs Music) from your description: genre, mood, instruments, tempo. `seconds` 10 to 300 (default 30); `instrumental: true` for no vocals; `song` makes a song for a music video, with your lyrics if you send them. Price: 30 AI credits per started minute. Held at the start, charged when the track is made, released if it fails; an API key pays dollars. Paid plans only: an OAuth login on a free or AppSumo plan answers 402 `upgrade_required`. Answers **202** with `media_id`; read GET /media/{media_id}: `result.url` is the mp3 (also saved to your library).
    *
    * `dry_run: true` (or `?dry_run=1`) validates the request and answers **200** with the quote: nothing is generated, held or charged, with any credential.
    *
@@ -109,6 +122,21 @@ export abstract class GeneratedOperations {
    */
   generateMusic(params: NonNullable<Ops["generate_music"]["requestBody"]>["content"]["application/json"], options?: RequestOptions): Promise<Ops["generate_music"]["responses"]["202"]["content"]["application/json"]> {
     return this.request(OPERATIONS.generate_music, { path: {  }, params: params, options });
+  }
+
+  /**
+   * Use your own song for a music video
+   *
+   * Cuts the part you choose out of an audio file in your library and times its sung words, so a music video can be made for it. Nothing is generated and the sound is not changed. Free on every plan, up to `daily_limit` songs a day (UTC; 429 `daily_limit` past it), one at a time (429 `one_at_a_time`). Answers **202** with `media_id`; read GET /media/{media_id}: `result.url` is the mp3 (also saved to your library) and `result.song` holds its length and the time of every sung word.
+   *
+   * `dry_run: true` (or `?dry_run=1`) validates the request and answers **200** with the quote: nothing is generated, held or charged, with any credential.
+   *
+   * `POST /api/v1/public/audio/song`
+   *
+   * Paid: sends an `Idempotency-Key` (`options.idempotencyKey`, or a new one reused across this call's retries).
+   */
+  useOwnSong(params: NonNullable<Ops["use_own_song"]["requestBody"]>["content"]["application/json"], options?: RequestOptions): Promise<Ops["use_own_song"]["responses"]["202"]["content"]["application/json"]> {
+    return this.request(OPERATIONS.use_own_song, { path: {  }, params: params, options });
   }
 
   /**
@@ -545,12 +573,12 @@ export abstract class GeneratedOperations {
   }
 
   /**
-   * Top up the API balance (Stripe Checkout)
+   * Top up the API balance (checkout link)
    *
-   * Call this when the balance is too low (a 402 says so); the user pays at the checkout URL it answers. Initiate a Stripe Checkout session to top up the account's API dollar balance.
+   * Call this when the balance is too low (a 402 says so); the user pays at the checkout URL it answers. Open a checkout to top up the account's API dollar balance.
    *
    * - `amount` *(required)* — Dollar amount (USD) to add. Must be between **$5** and **$1000** inclusive.
-   * - Redirect the user to the returned `url` to complete payment, or use `session_id` with Stripe.js.
+   * - Send the user to the returned `url`: Zebracat's checkout page, paid signed in to the account that owns the balance.
    * - After successful payment, the balance is credited automatically via Stripe webhook (the purchase moves from `pending` to `completed`). This call does not credit the balance by itself.
    *
    * `POST /api/v1/public/credit/purchase`
@@ -566,7 +594,7 @@ export abstract class GeneratedOperations {
    *
    * Call this to show how much the account's keys spent, in total and per key. Get a usage summary across all of the account's active API keys. Takes no parameters.
    *
-   * Returns the current shared dollar balance plus, for each active key, its total usage and activity timestamps. For per-request line items, use `GET /api/public/credits/usage/detail`.
+   * Returns the current shared dollar balance plus, for each active key, its total usage and activity timestamps. For per-request line items, use `GET /api/public/credit/usage/detail`.
    *
    * `GET /api/v1/public/credit/usage`
    */
@@ -1198,6 +1226,17 @@ export abstract class GeneratedOperations {
   }
 
   /**
+   * Change a scheduled post's caption and hashtags
+   *
+   * Changes the text of a post that has not gone out yet, on every platform it is scheduled for. Send `caption`, `hashtags` or both; a field you leave out keeps its value. The time, the video and the accounts stay the same, and a platform with its own caption in `platform_options` keeps it. If a platform refuses the change, nothing is changed.
+   *
+   * `PATCH /api/v1/public/scheduling/posts/{scheduling_id}`
+   */
+  updatePost(schedulingId: Ops["update_post"]["parameters"]["path"]["scheduling_id"], params?: NonNullable<Ops["update_post"]["requestBody"]>["content"]["application/json"], options?: RequestOptions): Promise<Ops["update_post"]["responses"]["200"]["content"]["application/json"]> {
+    return this.request(OPERATIONS.update_post, { path: { "scheduling_id": schedulingId }, params: params, options });
+  }
+
+  /**
    * Cancel a scheduled post
    *
    * Call this before its time to stop a post from going out. Cancel/delete a scheduled post by ID.
@@ -1587,6 +1626,21 @@ export abstract class GeneratedOperations {
    */
   listVideoPresets(options?: RequestOptions): Promise<Ops["list_video_presets"]["responses"]["200"]["content"]["application/json"]> {
     return this.request(OPERATIONS.list_video_presets, { path: {  }, params: undefined, options });
+  }
+
+  /**
+   * Price a video without a key
+   *
+   * Call this first to say what a video costs, before the user has an account: no key, no sign-in, nothing made or stored. `usd` is what an API key pays, `credits` what a signed-in account pays, from the same function as `GET /videos/{task_id}/quote`. It is an estimate for the length you give: a written plan is priced shot by shot, so its quote can differ by a few credits. Limited per IP address.
+   *
+   * ```bash
+   * curl -sS 'https://api.zebracat.ai/api/v1/public/video/price?seconds=30&quality=quick'
+   * ```
+   *
+   * `GET /api/v1/public/video/price`
+   */
+  priceVideo(params?: NonNullable<Ops["price_video"]["parameters"]["query"]>, options?: RequestOptions): Promise<Ops["price_video"]["responses"]["200"]["content"]["application/json"]> {
+    return this.request(OPERATIONS.price_video, { path: {  }, params: params, options });
   }
 
   /**
@@ -2449,7 +2503,9 @@ export const OPERATIONS = {
   get_api_key: { operationId: "get_api_key", method: "GET", path: "/api/v1/public/api_keys/{key_id}", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   update_api_key: { operationId: "update_api_key", method: "PATCH", path: "/api/v1/public/api_keys/{key_id}", body: "json", query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   delete_api_key: { operationId: "delete_api_key", method: "DELETE", path: "/api/v1/public/api_keys/{key_id}", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
+  reset_api_keys: { operationId: "reset_api_keys", method: "POST", path: "/api/v1/public/api_keys/reset", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   generate_music: { operationId: "generate_music", method: "POST", path: "/api/v1/public/audio/music", body: "json", query: [], wrapped: false, paid: true, replaysIdempotencyKey: false, deprecated: false, auth: true },
+  use_own_song: { operationId: "use_own_song", method: "POST", path: "/api/v1/public/audio/song", body: "json", query: [], wrapped: false, paid: true, replaysIdempotencyKey: false, deprecated: false, auth: true },
   generate_sound_effect: { operationId: "generate_sound_effect", method: "POST", path: "/api/v1/public/audio/sound-effects", body: "json", query: [], wrapped: false, paid: true, replaysIdempotencyKey: false, deprecated: false, auth: true },
   list_avatars: { operationId: "list_avatars", method: "GET", path: "/api/v1/public/avatars", body: null, query: ["id","mode","page","page_size"], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   list_avatar_looks: { operationId: "list_avatar_looks", method: "GET", path: "/api/v1/public/avatars/{avatar_id}/looks", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
@@ -2520,6 +2576,7 @@ export const OPERATIONS = {
   disconnect_platform: { operationId: "disconnect_platform", method: "POST", path: "/api/v1/public/scheduling/disconnect", body: "json", query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   create_post: { operationId: "create_post", method: "POST", path: "/api/v1/public/scheduling/posts", body: "json", query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   get_post: { operationId: "get_post", method: "GET", path: "/api/v1/public/scheduling/posts/{scheduling_id}", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
+  update_post: { operationId: "update_post", method: "PATCH", path: "/api/v1/public/scheduling/posts/{scheduling_id}", body: "json", query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   delete_post: { operationId: "delete_post", method: "DELETE", path: "/api/v1/public/scheduling/posts/{scheduling_id}", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   list_posts: { operationId: "list_posts", method: "GET", path: "/api/v1/public/scheduling/posts/list", body: null, query: ["platform","project_id","status"], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   generate_script: { operationId: "generate_script", method: "POST", path: "/api/v1/public/script_generator", body: "json", query: [], wrapped: false, paid: true, replaysIdempotencyKey: false, deprecated: false, auth: true },
@@ -2540,6 +2597,7 @@ export const OPERATIONS = {
   list_languages: { operationId: "list_languages", method: "GET", path: "/api/v1/public/video/languages", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   list_video_models: { operationId: "list_video_models", method: "GET", path: "/api/v1/public/video/models", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
   list_video_presets: { operationId: "list_video_presets", method: "GET", path: "/api/v1/public/video/presets", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: true },
+  price_video: { operationId: "price_video", method: "GET", path: "/api/v1/public/video/price", body: null, query: ["audio_mode","media_type","model","preset","quality","seconds"], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: false, auth: false },
   list_prompt_styles: { operationId: "list_prompt_styles", method: "GET", path: "/api/v1/public/video/prompt_styles", body: null, query: [], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: true, auth: true },
   script_to_video: { operationId: "script_to_video", method: "POST", path: "/api/v1/public/video/script", body: "json", query: [], wrapped: false, paid: true, replaysIdempotencyKey: true, deprecated: true, auth: true },
   get_video_task_status: { operationId: "get_video_task_status", method: "GET", path: "/api/v1/public/video/status", body: null, query: ["task_id"], wrapped: false, paid: false, replaysIdempotencyKey: false, deprecated: true, auth: true },
@@ -2727,6 +2785,7 @@ export const OPERATION_IDS = [
   "pause_workflow",
   "plan_ad_variants",
   "plan_videos",
+  "price_video",
   "purchase_credits",
   "quote_video",
   "reframe_video",
@@ -2734,6 +2793,7 @@ export const OPERATION_IDS = [
   "remove_filler_words",
   "rename_cloned_voice",
   "rename_project",
+  "reset_api_keys",
   "resolve_template",
   "resume_workflow",
   "run_workflow",
@@ -2755,9 +2815,11 @@ export const OPERATION_IDS = [
   "update_brand_by_id",
   "update_character",
   "update_glossary",
+  "update_post",
   "update_webhook",
   "update_workflow",
   "upload_file",
   "upload_to_link",
-  "upscale_media"
+  "upscale_media",
+  "use_own_song"
 ] as const;
