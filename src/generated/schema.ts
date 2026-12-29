@@ -55,7 +55,7 @@ export interface paths {
          *     **Request body (all optional):**
          *     - `name` — A human-readable label for the key (e.g. `Production`, `Testing`). Defaults to an empty string when omitted.
          *
-         *     A new key starts with `is_active=true`, `usage=0`, and `credit=0`. Funding the account is done separately via the Billing endpoints (`POST /api/public/credits/purchase`); the dollar balance is shared across all of the account's keys.
+         *     A new key starts with `is_active=true`, `usage=0`, and `credit=0`. Funding the account is done separately via the Billing endpoints (`POST /api/public/credit/purchase`); the dollar balance is shared across all of the account's keys.
          */
         post: operations["create_api_key"];
         delete?: never;
@@ -94,6 +94,28 @@ export interface paths {
         patch: operations["update_api_key"];
         trace?: never;
     };
+    "/api/v1/public/api_keys/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset All API Keys
+         * @description Give every API key of the account a new value. The old values stop working at once; each key keeps its id, name, limits and usage. The answer lists the account's keys with their new full `api_key` values, shown this once: store them and update your integrations.
+         *
+         *     Dashboard login only: a call made with an API key is refused (403).
+         */
+        post: operations["reset_api_keys"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/audio/music": {
         parameters: {
             query?: never;
@@ -105,11 +127,33 @@ export interface paths {
         put?: never;
         /**
          * Make a music track from a description
-         * @description Makes an original track (ElevenLabs Music) from your description: genre, mood, instruments, tempo. `seconds` 10 to 300 (default 30); `instrumental: true` for no vocals. Price: 30 AI credits per started minute. Held at the start, charged when the track is made, released if it fails; an API key pays dollars. Paid plans only: an OAuth login on a free or AppSumo plan answers 402 `upgrade_required`. Answers **202** with `media_id`; read GET /media/{media_id}: `result.url` is the mp3 (also saved to your library).
+         * @description Makes an original track (ElevenLabs Music) from your description: genre, mood, instruments, tempo. `seconds` 10 to 300 (default 30); `instrumental: true` for no vocals; `song` makes a song for a music video, with your lyrics if you send them. Price: 30 AI credits per started minute. Held at the start, charged when the track is made, released if it fails; an API key pays dollars. Paid plans only: an OAuth login on a free or AppSumo plan answers 402 `upgrade_required`. Answers **202** with `media_id`; read GET /media/{media_id}: `result.url` is the mp3 (also saved to your library).
          *
          *     `dry_run: true` (or `?dry_run=1`) validates the request and answers **200** with the quote: nothing is generated, held or charged, with any credential.
          */
         post: operations["generate_music"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/audio/song": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use your own song for a music video
+         * @description Cuts the part you choose out of an audio file in your library and times its sung words, so a music video can be made for it. Nothing is generated and the sound is not changed. Free on every plan, up to `daily_limit` songs a day (UTC; 429 `daily_limit` past it), one at a time (429 `one_at_a_time`). Answers **202** with `media_id`; read GET /media/{media_id}: `result.url` is the mp3 (also saved to your library) and `result.song` holds its length and the time of every sung word.
+         *
+         *     `dry_run: true` (or `?dry_run=1`) validates the request and answers **200** with the quote: nothing is generated, held or charged, with any credential.
+         */
+        post: operations["use_own_song"];
         delete?: never;
         options?: never;
         head?: never;
@@ -627,11 +671,11 @@ export interface paths {
         get: operations["get_balance_and_purchases"];
         put?: never;
         /**
-         * Top up the API balance (Stripe Checkout)
-         * @description Call this when the balance is too low (a 402 says so); the user pays at the checkout URL it answers. Initiate a Stripe Checkout session to top up the account's API dollar balance.
+         * Top up the API balance (checkout link)
+         * @description Call this when the balance is too low (a 402 says so); the user pays at the checkout URL it answers. Open a checkout to top up the account's API dollar balance.
          *
          *     - `amount` *(required)* — Dollar amount (USD) to add. Must be between **$5** and **$1000** inclusive.
-         *     - Redirect the user to the returned `url` to complete payment, or use `session_id` with Stripe.js.
+         *     - Send the user to the returned `url`: Zebracat's checkout page, paid signed in to the account that owns the balance.
          *     - After successful payment, the balance is credited automatically via Stripe webhook (the purchase moves from `pending` to `completed`). This call does not credit the balance by itself.
          */
         post: operations["purchase_credits"];
@@ -652,7 +696,7 @@ export interface paths {
          * Read what your API keys spent
          * @description Call this to show how much the account's keys spent, in total and per key. Get a usage summary across all of the account's active API keys. Takes no parameters.
          *
-         *     Returns the current shared dollar balance plus, for each active key, its total usage and activity timestamps. For per-request line items, use `GET /api/public/credits/usage/detail`.
+         *     Returns the current shared dollar balance plus, for each active key, its total usage and activity timestamps. For per-request line items, use `GET /api/public/credit/usage/detail`.
          */
         get: operations["get_usage"];
         put?: never;
@@ -1524,7 +1568,11 @@ export interface paths {
         delete: operations["delete_post"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a scheduled post's caption and hashtags
+         * @description Changes the text of a post that has not gone out yet, on every platform it is scheduled for. Send `caption`, `hashtags` or both; a field you leave out keeps its value. The time, the video and the accounts stay the same, and a platform with its own caption in `platform_options` keeps it. If a platform refuses the change, nothing is changed.
+         */
+        patch: operations["update_post"];
         trace?: never;
     };
     "/api/v1/public/scheduling/posts/list": {
@@ -2037,6 +2085,30 @@ export interface paths {
          * @description Call this when the user names a format (a street interview, a podcast…) to find its id. The presets `POST /videos` takes as `preset` (the dashboard's /tools pages and formats): each with the defaults it pre-fills and the options its page shows.
          */
         get: operations["list_video_presets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/video/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price a video without a key
+         * @description Call this first to say what a video costs, before the user has an account: no key, no sign-in, nothing made or stored. `usd` is what an API key pays, `credits` what a signed-in account pays, from the same function as `GET /videos/{task_id}/quote`. It is an estimate for the length you give: a written plan is priced shot by shot, so its quote can differ by a few credits. Limited per IP address.
+         *
+         *     ```bash
+         *     curl -sS 'https://api.zebracat.ai/api/v1/public/video/price?seconds=30&quality=quick'
+         *     ```
+         */
+        get: operations["price_video"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3398,6 +3470,8 @@ export interface components {
             phase: components["schemas"]["PhaseEnum"];
             /** @description Null until the plan made the project. */
             project_id: number | null;
+            /** @description The video's string id (e.g. `aQvhSMg0mKp12PsaS7nX`), accepted wherever `project_id` is. Null until the plan made the project. */
+            video_id: string | null;
             run_id: string | null;
             links: components["schemas"]["Links"];
             /** @description Seconds to wait before reading this video again; null when nothing will change until you act (`needs_input`, `plan_ready`) or the job ended. */
@@ -4060,12 +4134,14 @@ export interface components {
          *     * `keep` - keep
          *     * `assets` - assets
          *     * `reason` - reason
+         *     * `thumbnail` - thumbnail
+         *     * `again` - again
          * @enum {string}
          */
-        DraftActionActionEnum: "approve" | "unapprove" | "skip" | "another" | "change" | "undo" | "edit" | "restore" | "characters" | "keep" | "assets" | "reason";
+        DraftActionActionEnum: "approve" | "unapprove" | "skip" | "another" | "change" | "undo" | "edit" | "restore" | "characters" | "keep" | "assets" | "reason" | "thumbnail" | "again";
         DraftActionRequest: {
             /**
-             * @description `approve`: it is made at its time (at once when its time already came). `unapprove`: take the OK back. `skip`: drop it; the drafts after it move up (a planned week keeps its dates). `another`: a different idea or Inspiration video in its place (one small model call; never a used idea or link). `edit`: use `text`. `restore`: bring back an expired draft of a planned workflow (its id from `expired`) on the next free slot.
+             * @description `approve`: it is made at its time (at once when its time already came). `unapprove`: take the OK back. `skip`: drop it; the drafts after it move up (a planned week keeps its dates). `another`: a different idea or Inspiration video in its place (one small model call; never a used idea or link). `edit`: use `text`. `restore`: bring back an expired draft of a planned workflow (its id from `expired`) on the next free slot. `thumbnail`: pick one of the draft's `thumbs` (use `pick`); it becomes its `picture` and its video's thumbnail. `again`: a made draft (its `draft_id`) comes back as a new draft that waits for approval, with the characters, assets and changes its video was made with.
              *
              *     * `approve` - approve
              *     * `unapprove` - unapprove
@@ -4079,10 +4155,14 @@ export interface components {
              *     * `keep` - keep
              *     * `assets` - assets
              *     * `reason` - reason
+             *     * `thumbnail` - thumbnail
+             *     * `again` - again
              */
             action: components["schemas"]["DraftActionActionEnum"];
             /** @description `edit`: your own words for this draft. */
             text?: string;
+            /** @description `thumbnail`: which of the draft's `thumbs` (0 is the first). */
+            pick?: number;
         };
         DryRun: {
             dry_run: boolean;
@@ -4133,12 +4213,15 @@ export interface components {
              *     * `set_aspect` - set_aspect
              *     * `set_audio_mode` - set_audio_mode
              *     * `set_background` - set_background
+             *     * `set_brand` - set_brand
              *     * `set_captions` - set_captions
              *     * `set_duration` - set_duration
              *     * `set_language` - set_language
+             *     * `set_line_emotion` - set_line_emotion
              *     * `set_model` - set_model
              *     * `set_music` - set_music
              *     * `set_quality` - set_quality
+             *     * `set_screen_text` - set_screen_text
              *     * `set_style` - set_style
              *     * `set_visual` - set_visual
              *     * `set_voice` - set_voice
@@ -4210,6 +4293,18 @@ export interface components {
              */
             dry_run?: boolean;
         };
+        /**
+         * @description * `pop` - pop
+         *     * `hip_hop` - hip_hop
+         *     * `electronic` - electronic
+         *     * `rock` - rock
+         *     * `rnb` - rnb
+         *     * `lofi` - lofi
+         *     * `acoustic` - acoustic
+         *     * `cinematic` - cinematic
+         * @enum {string}
+         */
+        GenreEnum: "pop" | "hip_hop" | "electronic" | "rock" | "rnb" | "lofi" | "acoustic" | "cinematic";
         ImageRequestRequest: {
             /** @description What to draw. */
             prompt: string;
@@ -4376,6 +4471,12 @@ export interface components {
          */
         MediaTypeEnum: "ai_video" | "ai_image_video" | "brainrot" | "stock" | "motion_graphics" | "animation_3d" | "avatar";
         /**
+         * @description * `views` - views
+         *     * `likes` - likes
+         * @enum {string}
+         */
+        MetricEnum: "views" | "likes";
+        /**
          * @description * `publish` - publish
          *     * `approve` - approve
          *     * `library` - library
@@ -4393,6 +4494,16 @@ export interface components {
             qualities: components["schemas"]["Quality"][];
             scene_seconds: number;
         };
+        /**
+         * @description * `uplifting` - uplifting
+         *     * `energetic` - energetic
+         *     * `romantic` - romantic
+         *     * `dreamy` - dreamy
+         *     * `dark` - dark
+         *     * `sad` - sad
+         * @enum {string}
+         */
+        MoodEnum: "uplifting" | "energetic" | "romantic" | "dreamy" | "dark" | "sad";
         MusicRequestRequest: {
             /** @description The music you want: genre, mood, instruments, tempo, use. Avoid artist and song names. */
             description: string;
@@ -4403,12 +4514,21 @@ export interface components {
              * @default false
              */
             instrumental?: boolean;
+            /** @description Make a song for a music video: 30, 60, 90, 120 or 180 seconds at a fixed tempo. The result then carries `song`: its length, tempo, sections and every sung word with its time. */
+            song?: components["schemas"]["SongRequest"] | null;
             /**
              * @description `true` (or `?dry_run=1`): answer the price and spend nothing; no job is made.
              * @default false
              */
             dry_run?: boolean;
         };
+        /**
+         * @description * `verse` - verse
+         *     * `chorus` - chorus
+         *     * `bridge` - bridge
+         * @enum {string}
+         */
+        NameEnum: "verse" | "chorus" | "bridge";
         /**
          * @description * `another` - another
          *     * `edit` - edit
@@ -4455,6 +4575,13 @@ export interface components {
         NextStepActionEnum: "wait" | "answer" | "generate" | "download" | "none";
         NullEnum: null;
         /**
+         * @description * `gte` - gte
+         *     * `lte` - lte
+         *     * `about` - about
+         * @enum {string}
+         */
+        OpEnum: "gte" | "lte" | "about";
+        /**
          * @description * `quick` - quick
          *     * `balanced` - balanced
          *     * `cinematic` - cinematic
@@ -4465,7 +4592,7 @@ export interface components {
         /** @description What the caller chose. Leave a key out and the plan chooses it from the brief. */
         OptionsRequest: {
             /**
-             * @description The kind of footage. `GET /video/types` lists each with its name and what it costs. Left out: the plan picks one that fits the brief.
+             * @description The kind of footage. `GET /video/types` lists each with its name and what it costs. Left out: the plan picks one that fits the brief. `ai_image_video` has no API price yet: with an API key it answers `422 media_type_not_priced`.
              *
              *     * `ai_video` - ai_video
              *     * `ai_image_video` - ai_image_video
@@ -4508,6 +4635,31 @@ export interface components {
              *     * `auto` - auto
              */
             quality?: components["schemas"]["OptionsQualityEnum"] | components["schemas"]["NullEnum"];
+        };
+        OwnSongRequestRequest: {
+            /** @description The url of an audio file in your library (bring one in with POST /uploads/link). */
+            url: string;
+            /**
+             * Format: double
+             * @description Where the part you want starts, in seconds.
+             * @default 0
+             */
+            start?: number;
+            /**
+             * Format: double
+             * @description How long the part is: 5 to 180, up to your plan's longest video.
+             */
+            seconds: number;
+            /**
+             * @description True when nobody sings, so no words are listened for.
+             * @default false
+             */
+            instrumental?: boolean;
+            /**
+             * @description `true` (or `?dry_run=1`): answer the price and spend nothing; no job is made.
+             * @default false
+             */
+            dry_run?: boolean;
         };
         PaginatedAvatarList: {
             /** @example 123 */
@@ -4643,6 +4795,17 @@ export interface components {
              * @description A picture of the character, as a file (multipart). Optional.
              */
             image?: Blob | null;
+        };
+        /**
+         * @description The new text of a post that has not gone out yet; a field left out keeps its value.
+         *
+         *     Pass the post's ``platforms`` in the context: the caption and hashtag limits depend on them.
+         */
+        PatchedEditPostRequest: {
+            /** @description The new caption, up to 2200 characters (280 when the post goes to X). */
+            caption?: string;
+            /** @description The new hashtags, with or without '#'. An empty list removes them all. */
+            hashtags?: string[];
         };
         PatchedUpdateWorkflowRequest: {
             name?: string;
@@ -4841,12 +5004,72 @@ export interface components {
          * @enum {string}
          */
         PresetEnum: "street_interview" | "video_podcast" | "ugc_ad" | "ai_movie" | "ai_debate" | "fruit_drama" | "pov_video" | "product_showcase" | "travel_video" | "prompt-to-video" | "ai-cartoon-video-generator" | "ai-anime-video-generator" | "ghibli-ai" | "italian-brainrot-generator" | "ai-animal-video-generator" | "ai-cat-video-generator" | "brainrot-video-generator" | "subway-surfers-video-generator" | "minecraft-parkour-generator";
+        Price: {
+            /**
+             * @description Who pays: `api_dollar` (API key) or `account` (plan credits, OAuth).
+             *
+             *     * `api_dollar` - api_dollar
+             *     * `account` - account
+             */
+            pool: components["schemas"]["PoolEnum"];
+            /**
+             * Format: double
+             * @description The price in credits.
+             */
+            credits: number;
+            /** @description The price-list row (`GET /pricing`) the credits are counted on. */
+            credit_part: string;
+            /** @description The dollar price on the API-key pool (cents, as a string); null on the account pool. */
+            usd: string | null;
+            /**
+             * @description `plan`: the exact price of the current plan. `estimate`: before a plan exists.
+             *
+             *     * `plan` - plan
+             *     * `estimate` - estimate
+             */
+            basis: components["schemas"]["BasisEnum"];
+            /** @description What the price is made of. */
+            breakdown: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Format: double
+             * @description Your balance in the pool's unit (dollars or credits); null when unknown.
+             */
+            available: number | null;
+            /** @description Whether the balance covers the price. */
+            sufficient: boolean | null;
+            /** @description One sentence on how the price is made. */
+            why: string;
+            /** @description What was priced: your inputs, with the defaults filled in. */
+            plan: components["schemas"]["PricedPlan"];
+        };
         /**
          * @description * `per_second` - per_second
          *     * `not_per_second` - not_per_second
          * @enum {string}
          */
         PricedEnum: "per_second" | "not_per_second";
+        PricedPlan: {
+            media_type: string;
+            audio_mode: string;
+            /** Format: double */
+            seconds: number;
+            /** @description The quality priced; null when the type has none. */
+            quality: string | null;
+            /** @description The plan's model; null when you named none. */
+            model: string | null;
+            /** @description The model the price is for. */
+            priced_model: string | null;
+            /** @description Always 0: no plan is written yet. */
+            rev: number;
+            /** @description Motion graphics: the price at each quality. Null for a type with no scene credits. */
+            alternatives: {
+                [key: string]: unknown;
+            }[] | null;
+            /** @description Always true: no plan is written yet. */
+            provisional: boolean;
+        };
         /** @description The frozen v1 contract. Add keys freely; never remove one. */
         PublicTemplate: {
             readonly id: number;
@@ -4981,6 +5204,44 @@ export interface components {
              */
             dry_run?: boolean;
         };
+        RemakeRuleRequest: {
+            /**
+             * @description `views` or `likes`.
+             *
+             *     * `views` - views
+             *     * `likes` - likes
+             */
+            metric: components["schemas"]["MetricEnum"];
+            /**
+             * @description `gte` (at least `value`), `lte` (at most `value`) or `about` (within 10% of `value`).
+             *
+             *     * `gte` - gte
+             *     * `lte` - lte
+             *     * `about` - about
+             */
+            op: components["schemas"]["OpEnum"];
+            /**
+             * Format: int64
+             * @description The number of views or likes to compare with.
+             */
+            value: number;
+            /** @description The video was posted within the last `days` days. A video without the number or without a posting time does not pass. */
+            days: number;
+        };
+        /**
+         * @description * `viral` - viral
+         *     * `views` - views
+         *     * `newest` - newest
+         * @enum {string}
+         */
+        RemakeSortEnum: "viral" | "views" | "newest";
+        /**
+         * @description * `niche` - niche
+         *     * `channels` - channels
+         *     * `mine` - mine
+         * @enum {string}
+         */
+        RemakeSourcesEnum: "niche" | "channels" | "mine";
         RemoveBackgroundRequestRequest: {
             /** @description A picture or video in your library (`id` from GET /uploads). */
             upload_id?: number | null;
@@ -5127,6 +5388,29 @@ export interface components {
          * @enum {string}
          */
         SocialPlatformEnum: "instagram" | "tiktok" | "youtube" | "facebook" | "x" | "bluesky" | "linkedin" | "pinterest" | "threads" | "tiktok_business";
+        SongRequest: {
+            /** @default sung */
+            vocals?: components["schemas"]["VocalsEnum"];
+            /** @default pop */
+            genre?: components["schemas"]["GenreEnum"];
+            /** @default uplifting */
+            mood?: components["schemas"]["MoodEnum"];
+            /**
+             * @description 64, 96 or 128 BPM.
+             *
+             *     * `slow` - slow
+             *     * `medium` - medium
+             *     * `fast` - fast
+             * @default medium
+             */
+            tempo?: components["schemas"]["TempoEnum"];
+            /** @description Your own lyrics, section by section. Without them the song's words are written for you. */
+            sections?: components["schemas"]["SongSectionRequest"][];
+        };
+        SongSectionRequest: {
+            name: components["schemas"]["NameEnum"];
+            lines: string[];
+        };
         SoundEffectRequestRequest: {
             /** @description The sound you want, e.g. "a door creaks open slowly". */
             description: string;
@@ -5238,6 +5522,8 @@ export interface components {
             phase: components["schemas"]["PhaseEnum"];
             /** @description Null until the plan made the project. */
             project_id: number | null;
+            /** @description The video's string id (e.g. `aQvhSMg0mKp12PsaS7nX`), accepted wherever `project_id` is. Null until the plan made the project. */
+            video_id: string | null;
             run_id: string | null;
             links: components["schemas"]["Links"];
             /** @description Seconds to wait before reading this video again; null when nothing will change until you act (`needs_input`, `plan_ready`) or the job ended. */
@@ -5267,6 +5553,13 @@ export interface components {
             /** @description True on a replay of an `Idempotency-Key`. */
             idempotent?: boolean;
         };
+        /**
+         * @description * `slow` - slow
+         *     * `medium` - medium
+         *     * `fast` - fast
+         * @enum {string}
+         */
+        TempoEnum: "slow" | "medium" | "fast";
         ThirdParty: {
             /** @description The fields holding the posts' words. */
             fields: string[];
@@ -5287,18 +5580,21 @@ export interface components {
          *     * `set_aspect` - set_aspect
          *     * `set_audio_mode` - set_audio_mode
          *     * `set_background` - set_background
+         *     * `set_brand` - set_brand
          *     * `set_captions` - set_captions
          *     * `set_duration` - set_duration
          *     * `set_language` - set_language
+         *     * `set_line_emotion` - set_line_emotion
          *     * `set_model` - set_model
          *     * `set_music` - set_music
          *     * `set_quality` - set_quality
+         *     * `set_screen_text` - set_screen_text
          *     * `set_style` - set_style
          *     * `set_visual` - set_visual
          *     * `set_voice` - set_voice
          * @enum {string}
          */
-        ToolEnum: "add_scene" | "attach_upload" | "move_scene" | "reassign_speaker" | "remove_asset" | "remove_cast" | "remove_picture" | "remove_scene" | "replace_reference" | "rewrite_line" | "set_aspect" | "set_audio_mode" | "set_background" | "set_captions" | "set_duration" | "set_language" | "set_model" | "set_music" | "set_quality" | "set_style" | "set_visual" | "set_voice";
+        ToolEnum: "add_scene" | "attach_upload" | "move_scene" | "reassign_speaker" | "remove_asset" | "remove_cast" | "remove_picture" | "remove_scene" | "replace_reference" | "rewrite_line" | "set_aspect" | "set_audio_mode" | "set_background" | "set_brand" | "set_captions" | "set_duration" | "set_language" | "set_line_emotion" | "set_model" | "set_music" | "set_quality" | "set_screen_text" | "set_style" | "set_visual" | "set_voice";
         TranscribeRequestRequest: {
             /** @description A video or audio file in your library (`id` from GET /uploads; bring one in with POST /uploads/link). */
             upload_id?: number | null;
@@ -5550,6 +5846,8 @@ export interface components {
             video_type: string | null;
             status: string;
             project_id: number | null;
+            /** @description The video's string id. */
+            video_id: string | null;
             video_url: string | null;
             error: string | null;
             /** Format: date-time */
@@ -5583,6 +5881,12 @@ export interface components {
         VideoTypes: {
             types: components["schemas"]["VideoType"][];
         };
+        /**
+         * @description * `sung` - sung
+         *     * `instrumental` - instrumental
+         * @enum {string}
+         */
+        VocalsEnum: "sung" | "instrumental";
         VoiceDesignRequestRequest: {
             /** @description The voice you want, in your own words: age, gender, tone, accent, pace, where it would be heard. */
             description: string;
@@ -5609,7 +5913,7 @@ export interface components {
         };
         WorkflowSettingsRequest: {
             /**
-             * @description Where each video's idea comes from: `ideas` (we write a new idea for your `niches` each run), `input` (you give us a link, idea or script each time: `POST /workflows/{id}/input`; with nothing queued a due run waits in `needs_input`), `trending` (each run adapts a fresh Inspiration video for your `niches`), `feed` (the newest post of an RSS / Atom feed), `planned` (`POST /workflows/plan`) or `viral` (a week at a time, each draft adapts one of the fastest-growing videos in your `niches` for your brand: the source video's link, cover, views and growth plus our scenario; approved drafts are made on the clone path after a credit check).
+             * @description Where each video's idea comes from: `ideas` (we write a new idea for your `niches` each run), `input` (you give us a link, idea or script each time: `POST /workflows/{id}/input`; with nothing queued a due run waits in `needs_input`), `trending` (each run adapts a fresh Inspiration video for your `niches`), `feed` (the newest post of an RSS / Atom feed), `planned` (`POST /workflows/plan`) or `viral` (a week at a time, each draft adapts one of the fastest-growing videos in your `niches`, your watched channels or your own winners, see `remake_sources`, for your brand: the source video's link, cover, views and growth plus our scenario; approved drafts are made on the clone path after a credit check).
              *
              *     * `ideas` - ideas
              *     * `input` - input
@@ -5631,6 +5935,26 @@ export interface components {
             clone_mode?: string;
             /** @description POSTed `{event: workflow.video_made, video_url, project_id, …}` after each video. Your account's API webhooks fire too. */
             webhook_url?: string;
+            /** @description `viral`: where the remakes come from, one or more, each once, in your order: `niche` (viral videos searched for your `niches`, the default), `channels` (the channels you watch in Channel Watcher) and `mine` (your own winning posts). The week takes one video from each source in turn. `niches` is needed only with `niche`. The older `remake_from` (one name) still works. */
+            remake_sources?: components["schemas"]["RemakeSourcesEnum"][];
+            /**
+             * @description `viral`: which videos of each source come first: `viral` (going viral now, the default), `views` (most viewed) or `newest` (most recently posted).
+             *
+             *     * `viral` - viral
+             *     * `views` - views
+             *     * `newest` - newest
+             */
+            remake_sort?: components["schemas"]["RemakeSortEnum"];
+            /** @description `viral`: up to 3 rules a video must all pass, on every source, e.g. `[{"metric": "views", "op": "gte", "value": 10000, "days": 10}]`. With `remake_sort: viral` they replace the built-in time window and view floors. */
+            remake_rules?: components["schemas"]["RemakeRuleRequest"][];
+            /** @description `viral` with `channels` or `mine`: up to 10 topics (at most 40 characters each, a leading `#` dropped); only the posts whose tags, hashtags or caption match one are remade. `niche` videos are not filtered by tags. */
+            remake_tags?: string[];
+            /** @description `viral` with `channels`: up to 25 of your watched channels' ids to use only those; left out or `[]`, every channel you watch. */
+            remake_channels?: number[];
+            /** @description `viral`: your connected accounts whose posts are read (platform names, e.g. `["instagram", "tiktok"]`); with `mine`, the accounts your winners come from. Left out, every connected account. */
+            own_accounts?: string[];
+            /** @description `viral` with `mine`: videos made from one winning post before the next (default 3). */
+            variations_per_winner?: number;
             schedule?: components["schemas"]["ScheduleRequest"];
             video?: components["schemas"]["VideoPicksRequest"];
             delivery?: components["schemas"]["DeliveryRequest"];
@@ -6416,6 +6740,142 @@ export interface operations {
             };
         };
     };
+    reset_api_keys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's keys, with their new full values. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example [
+                     *       {
+                     *         "id": 42,
+                     *         "api_key": "sk-1a2b3c4d5e6f7890abcdef1234567890",
+                     *         "name": "Production"
+                     *       }
+                     *     ]
+                     */
+                    "application/json": {
+                        /**
+                         * @description Internal API key ID.
+                         * @example 42
+                         */
+                        id?: number;
+                        /**
+                         * @description The key value to send in the `X-API-KEY` header. Treat as a secret.
+                         * @example sk-1a2b3c4d5e6f7890abcdef1234567890
+                         */
+                        api_key?: string;
+                        /**
+                         * @description Optional label set at creation. Empty string when none was given.
+                         * @example Production
+                         */
+                        name?: string;
+                        /**
+                         * @description Whether the key can authenticate requests.
+                         * @example true
+                         */
+                        is_active?: boolean;
+                        /**
+                         * @description Pending dollar grant to apply on next save (admin-managed). Normally 0.
+                         * @example 0
+                         */
+                        credit?: number;
+                        /**
+                         * @description Whether the pending `credit` grant has already been added to the balance.
+                         * @example false
+                         */
+                        credit_applied?: boolean;
+                        /**
+                         * @description Total dollars consumed through this key.
+                         * @example 12.5
+                         */
+                        usage?: number;
+                        /**
+                         * @description Whether the account auto-tops-up when the balance runs low.
+                         * @example false
+                         */
+                        auto_top_up?: boolean;
+                        /**
+                         * @description Whether the key has been soft-deleted.
+                         * @example false
+                         */
+                        is_deleted?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description When the key was created (ISO 8601).
+                         * @example 2026-01-15T09:30:00Z
+                         */
+                        created_at?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the key last authenticated a request; null if never used.
+                         * @example 2026-02-01T14:22:10Z
+                         */
+                        last_used_at?: string;
+                        /**
+                         * @description Account's shared API dollar balance (string-encoded decimal, same for all keys).
+                         * @example 48.00
+                         */
+                        dollar_balance?: string;
+                        /**
+                         * @description Your optional limit on what this key may spend in one UTC hour (USD). null = no limit.
+                         * @example 10.00
+                         */
+                        hourly_limit_usd?: string | null;
+                        /** @description Your optional limit on what this key may spend in one UTC day (USD). null = no limit. */
+                        daily_limit_usd?: string | null;
+                        /**
+                         * @description Spent through this key in the current UTC hour (USD).
+                         * @example 1.2
+                         */
+                        spent_this_hour_usd?: number;
+                        /**
+                         * @description Spent through this key today, UTC (USD).
+                         * @example 7.4
+                         */
+                        spent_today_usd?: number;
+                    }[];
+                };
+            };
+            /** @description Invalid or missing credentials. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Called with an API key: keys are reset from the dashboard only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Any error, in the public error envelope (`Error`). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     generate_music: {
         parameters: {
             query?: never;
@@ -6456,6 +6916,107 @@ export interface operations {
                             method?: string;
                             path?: string;
                             description?: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request (`code`, `field`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid credentials. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `insufficient_credits`, `api_key_billing_pending` (API key) or a plan lock. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `insufficient_scope` (OAuth token without `video:write`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (or not yours). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `studio_allowance`: the tool's hourly/daily allowance is used (`retry_after_s`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Any error, in the public error envelope (`Error`). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    use_own_song: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A unique key for this request. The same key again within 24 hours returns the first answer (with `"idempotent": true`) instead of running the call twice; the same key with a different body is refused (`422 idempotency_key_reused`). [Idempotency](/docs/guides/idempotency-and-dry-run.md). */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnSongRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        media_id?: string;
+                        kind?: string;
+                        status?: string;
+                        progress?: number;
+                        credits?: number;
+                        result?: unknown;
+                        error?: unknown;
+                        links?: {
+                            self?: string;
                         };
                     };
                 };
@@ -6816,6 +7377,15 @@ export interface operations {
                         quote?: {
                             pool?: string;
                             credits?: number;
+                            credit_part?: string;
+                            usd?: string;
+                            basis?: string;
+                            breakdown?: {
+                                item?: string;
+                                credits?: number;
+                            }[];
+                            available?: number;
+                            sufficient?: boolean;
                             credits_per_look?: number;
                             count?: number;
                             why?: string;
@@ -9671,7 +10241,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Stripe Checkout session created. */
+            /** @description Checkout created. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9680,18 +10250,18 @@ export interface operations {
                     /**
                      * @example {
                      *       "session_id": "cs_test_a1B2c3D4e5F6g7H8i9J0kLmNoPqRsTuVwXyZ",
-                     *       "url": "https://checkout.stripe.com/c/pay/cs_test_a1B2c3D4e5F6g7H8"
+                     *       "url": "https://studio.zebracat.ai/checkout/cs_test_a1B2c3D4e5F6g7H8"
                      *     }
                      */
                     "application/json": {
                         /**
-                         * @description Stripe Checkout Session ID (usable with Stripe.js `redirectToCheckout`).
+                         * @description ID of the checkout.
                          * @example cs_test_a1B2c3D4e5F6g7H8i9J0kLmNoPqRsTuVwXyZ
                          */
                         session_id?: string;
                         /**
-                         * @description Hosted Stripe Checkout URL — redirect the user here to pay.
-                         * @example https://checkout.stripe.com/c/pay/cs_test_a1B2c3D4e5F6g7H8
+                         * @description Zebracat's checkout page. Send the user here to pay.
+                         * @example https://studio.zebracat.ai/checkout/cs_test_a1B2c3D4e5F6g7H8
                          */
                         url?: string;
                     };
@@ -12473,6 +13043,8 @@ export interface operations {
                             video_type?: string | null;
                             status?: string;
                             project_id?: number | null;
+                            /** @description The video's string id (e.g. aQvhSMg0mKp12PsaS7nX); accepted wherever project_id is. */
+                            video_id?: string | null;
                             video_url?: string | null;
                             error?: string | null;
                             created_at?: string | null;
@@ -13021,6 +13593,144 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description PostForMe has already started publishing the post */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description PostForMe could not be reached or refused the cancel; the post is unchanged */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Any error, in the public error envelope (`Error`). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The post's `scheduling_id`, as `POST /scheduling/posts` answered it. */
+                scheduling_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "caption": "How bees make honey, step by step",
+                 *       "hashtags": [
+                 *         "bees",
+                 *         "honey"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["PatchedEditPostRequest"];
+                /**
+                 * @example {
+                 *       "caption": "How bees make honey, step by step",
+                 *       "hashtags": [
+                 *         "bees",
+                 *         "honey"
+                 *       ]
+                 *     }
+                 */
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedEditPostRequest"];
+                /**
+                 * @example {
+                 *       "caption": "How bees make honey, step by step",
+                 *       "hashtags": [
+                 *         "bees",
+                 *         "honey"
+                 *       ]
+                 *     }
+                 */
+                "multipart/form-data": components["schemas"]["PatchedEditPostRequest"];
+            };
+        };
+        responses: {
+            /** @description The post with its new text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "success": false,
+                     *       "scheduling": {}
+                     *     }
+                     */
+                    "application/json": {
+                        success?: boolean;
+                        /** @description The post, as in the list. */
+                        scheduling?: Record<string, never>;
+                    };
+                };
+            };
+            /** @description The caption or a hashtag is not accepted by one of the platforms. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid or missing API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Scheduling not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The post is already publishing, posted, failed or cancelled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A platform refused the change; nothing was changed. */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13978,7 +14688,7 @@ export interface operations {
                      * @description Optional. Controls whether the video is rendered to a final MP4 automatically. Default: `false`.
                      *
                      *     - **`true`** — The full rendering pipeline runs after generation. The task status will progress through `processing` -> `rendering` -> `completed`, and the final `video_url` in the status response (and `video.completed` webhook) will be a downloadable MP4.
-                     *     - **`false`** — Only the AI generation step runs (transcription, visuals). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{project_id}` to preview, edit, and render manually.
+                     *     - **`false`** — Only the AI generation step runs (transcription, visuals). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{video_id}` to preview, edit, and render manually.
                      * @default false
                      * @example false
                      */
@@ -14143,8 +14853,8 @@ export interface operations {
                      */
                     voice_id?: string;
                     /**
-                     * @description Optional. Visual style of the b-roll: `ai_image` (AI-generated images), `stock` (real stock footage), or `ai_animation` (AI-animated video). Defaults to `ai_image`.
-                     * @example ai_image
+                     * @description Optional. Visual style of the b-roll: `stock` (real stock footage), or `ai_animation` (AI-animated video). `ai_image` (AI-generated images) has no API price yet, so an API key can't use it.
+                     * @example stock
                      * @enum {string}
                      */
                     footage_type?: "ai_image" | "stock" | "ai_animation";
@@ -14190,7 +14900,7 @@ export interface operations {
                      * @description Controls whether the video is rendered to a final MP4 automatically. Default: `false`.
                      *
                      *     - **`true`** — The full rendering pipeline runs after generation. The task status will progress through `processing` -> `rendering` -> `completed`, and the final `video_url` in the status response (and `video.completed` webhook) will be a downloadable MP4.
-                     *     - **`false`** — Only the AI generation step runs (script, visuals, voice-over). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{project_id}` to preview, edit, and render manually.
+                     *     - **`false`** — Only the AI generation step runs (script, visuals, voice-over). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{video_id}` to preview, edit, and render manually.
                      * @default false
                      * @example false
                      */
@@ -14435,8 +15145,8 @@ export interface operations {
                      */
                     voice_id?: string;
                     /**
-                     * @description Optional. Visual style of the b-roll: `ai_image` (AI-generated images), `stock` (real stock footage), or `ai_animation` (AI-animated video). Defaults to `ai_image`.
-                     * @example ai_image
+                     * @description Optional. Visual style of the b-roll: `stock` (real stock footage), or `ai_animation` (AI-animated video). `ai_image` (AI-generated images) has no API price yet, so an API key can't use it.
+                     * @example stock
                      * @enum {string}
                      */
                     footage_type?: "ai_image" | "stock" | "ai_animation";
@@ -14482,7 +15192,7 @@ export interface operations {
                      * @description Controls whether the video is rendered to a final MP4 automatically. Default: `false`.
                      *
                      *     - **`true`** — The full rendering pipeline runs after generation. The task status will progress through `processing` -> `rendering` -> `completed`, and the final `video_url` in the status response (and `video.completed` webhook) will be a downloadable MP4.
-                     *     - **`false`** — Only the AI generation step runs (script, visuals, voice-over). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{project_id}` to preview, edit, and render manually.
+                     *     - **`false`** — Only the AI generation step runs (script, visuals, voice-over). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{video_id}` to preview, edit, and render manually.
                      * @default false
                      * @example false
                      */
@@ -14689,6 +15399,109 @@ export interface operations {
             };
         };
     };
+    price_video: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `narration` (default), `dialogue` or `silent`. Some models cost more when people speak on screen.
+                 *
+                 *     * `narration` - narration
+                 *     * `dialogue` - dialogue
+                 *     * `silent` - silent
+                 */
+                audio_mode?: "narration" | "dialogue" | "silent";
+                /**
+                 * @description The kind of footage. Default `ai_video`.
+                 *
+                 *     * `ai_video` - ai_video
+                 *     * `brainrot` - brainrot
+                 *     * `stock` - stock
+                 *     * `motion_graphics` - motion_graphics
+                 *     * `animation_3d` - animation_3d
+                 */
+                media_type?: "ai_video" | "brainrot" | "stock" | "motion_graphics" | "animation_3d";
+                /** @description Price the video on this video model (an id from `GET /video/models`) instead of the quality's own. */
+                model?: string;
+                /**
+                 * @description A preset `POST /videos` takes. It sets `media_type` and `audio_mode`, unless you send them.
+                 *
+                 *     * `street_interview` - street_interview
+                 *     * `video_podcast` - video_podcast
+                 *     * `ugc_ad` - ugc_ad
+                 *     * `ai_movie` - ai_movie
+                 *     * `ai_debate` - ai_debate
+                 *     * `fruit_drama` - fruit_drama
+                 *     * `pov_video` - pov_video
+                 *     * `product_showcase` - product_showcase
+                 *     * `travel_video` - travel_video
+                 *     * `prompt-to-video` - prompt-to-video
+                 *     * `ai-cartoon-video-generator` - ai-cartoon-video-generator
+                 *     * `ai-anime-video-generator` - ai-anime-video-generator
+                 *     * `ghibli-ai` - ghibli-ai
+                 *     * `italian-brainrot-generator` - italian-brainrot-generator
+                 *     * `ai-animal-video-generator` - ai-animal-video-generator
+                 *     * `ai-cat-video-generator` - ai-cat-video-generator
+                 *     * `brainrot-video-generator` - brainrot-video-generator
+                 *     * `subway-surfers-video-generator` - subway-surfers-video-generator
+                 *     * `minecraft-parkour-generator` - minecraft-parkour-generator
+                 */
+                preset?: "street_interview" | "video_podcast" | "ugc_ad" | "ai_movie" | "ai_debate" | "fruit_drama" | "pov_video" | "product_showcase" | "travel_video" | "prompt-to-video" | "ai-cartoon-video-generator" | "ai-anime-video-generator" | "ghibli-ai" | "italian-brainrot-generator" | "ai-animal-video-generator" | "ai-cat-video-generator" | "brainrot-video-generator" | "subway-surfers-video-generator" | "minecraft-parkour-generator";
+                /**
+                 * @description The production quality. `auto` or left out: the one a new plan of this length starts on. Motion graphics are priced at Low, which is how their plan starts.
+                 *
+                 *     * `quick` - quick
+                 *     * `balanced` - balanced
+                 *     * `cinematic` - cinematic
+                 *     * `auto` - auto
+                 */
+                quality?: "quick" | "balanced" | "cinematic" | "auto";
+                /** @description The video's length in seconds. Default 30. */
+                seconds?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The price. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Price"];
+                };
+            };
+            /** @description The public error envelope (`Error`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The public error envelope (`Error`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Any error, in the public error envelope (`Error`). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     list_prompt_styles: {
         parameters: {
             query?: never;
@@ -14776,8 +15589,8 @@ export interface operations {
                      */
                     voice_id?: string;
                     /**
-                     * @description Optional. Visual style of the b-roll: `ai_image` (AI-generated images), `stock` (real stock footage), or `ai_animation` (AI-animated video). Defaults to `ai_image`.
-                     * @example ai_image
+                     * @description Optional. Visual style of the b-roll: `stock` (real stock footage), or `ai_animation` (AI-animated video). `ai_image` (AI-generated images) has no API price yet, so an API key can't use it.
+                     * @example stock
                      * @enum {string}
                      */
                     footage_type?: "ai_image" | "stock" | "ai_animation";
@@ -14823,7 +15636,7 @@ export interface operations {
                      * @description Controls whether the video is rendered to a final MP4 automatically. Default: `false`.
                      *
                      *     - **`true`** — The full rendering pipeline runs after generation. The task status will progress through `processing` -> `rendering` -> `completed`, and the final `video_url` in the status response (and `video.completed` webhook) will be a downloadable MP4.
-                     *     - **`false`** — Only the AI generation step runs (script, visuals, voice-over). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{project_id}` to preview, edit, and render manually.
+                     *     - **`false`** — Only the AI generation step runs (script, visuals, voice-over). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{video_id}` to preview, edit, and render manually.
                      * @default false
                      * @example false
                      */
@@ -14948,6 +15761,11 @@ export interface operations {
                          */
                         project_id?: number;
                         /**
+                         * @description The video's string id (accepted wherever `project_id` is). `null` while the task is still queued.
+                         * @example aQvhSMg0mKp12PsaS7nX
+                         */
+                        video_id?: string;
+                        /**
                          * @description Download URL for the finished video. Present only when `status` is `completed`.
                          * @example https://cdata.zebracat.ai/renders/1089414/final.mp4
                          */
@@ -15055,7 +15873,7 @@ export interface operations {
                      * @description Optional. Controls whether the video is rendered to a final MP4 automatically. Default: `false`.
                      *
                      *     - **`true`** — The full rendering pipeline runs after generation. The task status will progress through `processing` -> `rendering` -> `completed`, and the final `video_url` in the status response (and `video.completed` webhook) will be a downloadable MP4.
-                     *     - **`false`** — Only the AI generation step runs (translation, re-voicing). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{project_id}` to preview, edit, and render manually.
+                     *     - **`false`** — Only the AI generation step runs (translation, re-voicing). The task completes with status `completed` and the `video_url` points to the generated project assets (not a rendered MP4). The project is saved to your account and can be opened in the Zebracat editor at `https://studio.zebracat.ai/storyboard/{video_id}` to preview, edit, and render manually.
                      * @default false
                      * @example false
                      */
@@ -15639,6 +16457,7 @@ export interface operations {
                     "application/json": {
                         task_id?: string;
                         project_id?: number;
+                        video_id?: string;
                         rev?: string;
                         video?: {
                             scenes?: {
@@ -15799,6 +16618,7 @@ export interface operations {
                     "application/json": {
                         task_id?: string;
                         project_id?: number;
+                        video_id?: string;
                         dry_run?: boolean;
                         rev?: string;
                         credits?: number;
@@ -16350,6 +17170,15 @@ export interface operations {
             };
             /** @description The public error envelope (`Error`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The public error envelope (`Error`). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19243,7 +20072,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description `{rows, done: {approved, run_ids}}`. */
+            /** @description `{rows, done: {approved, run_ids, not_found}}`; `404` when none of `items` is one of your drafts. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -19266,6 +20095,15 @@ export interface operations {
             };
             /** @description The public error envelope. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The public error envelope. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

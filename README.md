@@ -12,7 +12,7 @@ Node.js 20 or newer. ES modules and CommonJS both work.
 
 ## Quickstart
 
-Create an API key at <https://zebracat.ai/api> and export it:
+Create an API key at <https://studio.zebracat.ai/developers> and export it:
 
 ```bash
 export ZEBRACAT_API_KEY=sk-...
@@ -22,6 +22,9 @@ export ZEBRACAT_API_KEY=sk-...
 import { Zebracat } from "@zebracat/sdk";
 
 const client = new Zebracat(); // reads ZEBRACAT_API_KEY
+
+// 0. About what a 30-second video costs. Nothing is made or spent.
+console.log((await client.priceVideo({ seconds: 30 })).usd);
 
 // 1. Plan a video. Planning is free; nothing is charged until you generate.
 const started = await client.createVideo({

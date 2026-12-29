@@ -4,6 +4,9 @@ import { Zebracat, InsufficientFundsError } from "../src/index.js";
 export async function quickstart(): Promise<string | undefined> {
   const client = new Zebracat(); // reads ZEBRACAT_API_KEY
 
+  // 0. About what a 30-second video costs. Nothing is made or spent.
+  console.log((await client.priceVideo({ seconds: 30 })).usd);
+
   // 1. Plan a video. Planning is free; nothing is charged until you generate.
   const started = await client.createVideo({
     brief: "How bees make honey",
