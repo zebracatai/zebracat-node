@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.4.0 (2026-12-30)
+
+### Added
+- Sign in with your Zebracat account as well as with an API key: `npx @zebracat/sdk login` (also `whoami` and
+  `logout`), or `login()`, `whoami()` and `logout()` from code. The sign-in is shared with the Zebracat CLI.
+- `new Zebracat({ auth: "account" })` uses the stored sign-in and refreshes it. Without it nothing changes: a stored
+  sign-in is never picked up by itself.
+- `accessToken` also takes a function, called before each request, for apps that keep their own OAuth tokens.
+
+## 0.3.0 (2026-12-29)
 
 ### Added
 - Regenerated from the live OpenAPI document (161 operations, was 157). New methods:

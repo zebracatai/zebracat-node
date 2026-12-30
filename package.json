@@ -1,6 +1,6 @@
 {
   "name": "@zebracat/sdk",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Official TypeScript and JavaScript client for the Zebracat video API",
   "license": "MIT",
   "author": "Zebracat",
@@ -27,7 +27,10 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "README.md", "LICENSE"],
+  "bin": {
+    "zebracat-sdk": "dist/cli.js"
+  },
+  "files": ["dist", "!dist/cli.cjs*", "README.md", "LICENSE"],
   "sideEffects": false,
   "engines": {
     "node": ">=20"
@@ -37,7 +40,7 @@
     "generate:check": "node scripts/generate.mjs --check",
     "typecheck": "tsc --noEmit",
     "build": "tsup",
-    "test": "npm run build && node --test test/client.test.mjs",
+    "test": "npm run build && node --test test/client.test.mjs test/account.test.mjs",
     "prepublishOnly": "npm run generate:check && npm run typecheck && npm test"
   },
   "devDependencies": {
