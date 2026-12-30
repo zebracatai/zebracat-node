@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-30)
 
 ### Added
 - Sign in with your Zebracat account as well as with an API key: `npx @zebracat/sdk login` (also `whoami` and
