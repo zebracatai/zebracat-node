@@ -75,16 +75,32 @@ const video = await client.translateVideo({ video_url: stored.url, target_langua
 
 `use` is `picture`, `translate`, `clone`, `swap` or `voice_clone`; it sets the accepted types and the size cap.
 
-## Authentication
+## Sign in
+
+Use an API key (videos spend your API dollar balance) or your Zebracat account (videos spend your plan's credit).
 
 ```ts
-new Zebracat({ apiKey: "sk-..." });       // X-API-KEY, billed from the API balance
+new Zebracat({ apiKey: "..." });    // or set ZEBRACAT_API_KEY and write new Zebracat()
+new Zebracat({ auth: "account" });  // the sign-in stored on this computer
+```
 
-new Zebracat({                            // OAuth: Authorization: Bearer zoa_..., billed from plan credits
+Store a sign-in once with `npx @zebracat/sdk login`: it opens your browser, or takes an API key. `whoami` shows who is
+signed in and `logout` signs out. The sign-in is kept in `~/.zebracat/credentials.json`, shared with the Zebracat CLI,
+and refreshed for you. It is used only where your code says `auth: "account"`, which then wins over `ZEBRACAT_API_KEY`.
+If you stored an API key at the login, `auth: "account"` uses that key. In a script or CI, use `ZEBRACAT_API_KEY`.
+
+`login()`, `whoami()` and `logout()` do the same from code (Node only).
+
+## Your own OAuth app
+
+```ts
+new Zebracat({ accessToken: () => currentToken() });  // called before each request; may be async
+
+new Zebracat({                                        // or let the client refresh
   accessToken: "zoa_...",
   refreshToken: "zor_...",
   clientId: "your-oauth-client-id",
-  clientSecret: undefined,                // only for confidential clients
+  clientSecret: undefined,                            // only for confidential clients
   onTokenRefresh: (tokens) => save(tokens),
 });
 ```

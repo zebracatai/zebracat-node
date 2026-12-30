@@ -4,6 +4,7 @@
 import { APIConnectionError, APITimeoutError, AuthenticationError, VideoFailedError, WaitTimeoutError, ZebracatError, makeAPIError } from "./errors.js";
 import { GeneratedOperations, OPERATIONS } from "./generated/operations.js";
 import type { components } from "./generated/schema.js";
+import { headersOf, readBody } from "./http.js";
 import type { OperationMeta, RequestArgs, RequestOptions } from "./types.js";
 import { VERSION } from "./version.js";
 
@@ -49,8 +50,16 @@ export interface OAuthTokens {
 export interface ClientOptions {
   /** API key (`X-API-KEY`, billed from the API balance). Defaults to the ZEBRACAT_API_KEY environment variable. */
   apiKey?: string;
-  /** OAuth access token (`Authorization: Bearer zoa_…`, billed from the account's plan credits). */
-  accessToken?: string;
+  /**
+   * OAuth access token (`Authorization: Bearer zoa_…`, billed from the account's plan credits), or a function that
+   * returns one. The function is called before each request, for an app that keeps and refreshes its own tokens.
+   */
+  accessToken?: string | (() => string | Promise<string>);
+  /**
+   * `"account"`: use the sign-in stored on this computer by `npx @zebracat/sdk login` or the Zebracat CLI, and refresh
+   * it when it runs out. It is never used unless you ask for it here, and then it wins over ZEBRACAT_API_KEY.
+   */
+  auth?: "account";
   /** With `clientId`: on a 401 the client swaps it for a new pair once and repeats the call. */
   refreshToken?: string;
   clientId?: string;
@@ -86,6 +95,13 @@ function env(name: string): string | undefined {
   return proc?.env?.[name] || undefined;
 }
 
+/** `baseURL`, else ZEBRACAT_BASE_URL, else the live API; without a trailing slash. */
+export function resolveBaseURL(baseURL?: string): string {
+  let base = baseURL ?? env("ZEBRACAT_BASE_URL") ?? DEFAULT_BASE_URL;
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  return base;
+}
+
 function newId(): string {
   return globalThis.crypto.randomUUID().split("-").join("");
 }
@@ -96,6 +112,8 @@ function newId(): string {
  * ```ts
  * const client = new Zebracat();                               // reads ZEBRACAT_API_KEY
  * const client = new Zebracat({ apiKey: "sk-…" });
+ * const client = new Zebracat({ auth: "account" });            // the sign-in stored by `npx @zebracat/sdk login`
+ * const client = new Zebracat({ accessToken: () => myToken() }); // your own OAuth
  * const client = new Zebracat({ accessToken: "zoa_…", refreshToken: "zor_…", clientId: "…", onTokenRefresh: save });
  * ```
  *
@@ -103,6 +121,7 @@ function newId(): string {
  */
 export class Zebracat extends GeneratedOperations {
   apiKey: string | undefined;
+  /** The access token in use. Undefined with an API key, a token function or `auth: "account"`. */
   accessToken: string | undefined;
   refreshToken: string | undefined;
   readonly clientId: string | undefined;
@@ -111,6 +130,8 @@ export class Zebracat extends GeneratedOperations {
   readonly timeoutMs: number;
   readonly maxRetries: number;
   readonly maxRetryWaitMs: number;
+  private readonly tokenFunction: (() => string | Promise<string>) | undefined;
+  private readonly useStored: boolean;
   private readonly onTokenRefresh: ClientOptions["onTokenRefresh"];
   private readonly defaultHeaders: Record<string, string>;
   private readonly fetchImpl: typeof fetch;
@@ -122,22 +143,31 @@ export class Zebracat extends GeneratedOperations {
 
   constructor(options: ClientOptions = {}) {
     super();
+    if (options.auth !== undefined && options.auth !== "account") throw new ZebracatError('auth can only be "account".');
+    if (options.auth && (options.apiKey || options.accessToken || options.refreshToken)) {
+      throw new ZebracatError('Pass either auth: "account" or a key or token, not both.');
+    }
     let apiKey = options.apiKey;
-    if (apiKey === undefined && options.accessToken === undefined) apiKey = env("ZEBRACAT_API_KEY");
+    if (apiKey === undefined && options.accessToken === undefined && !options.auth) apiKey = env("ZEBRACAT_API_KEY");
     if (apiKey && options.accessToken) throw new ZebracatError("Pass either apiKey or accessToken, not both.");
-    if (!apiKey && !options.accessToken) {
-      throw new ZebracatError("No credentials: pass { apiKey } (or set ZEBRACAT_API_KEY), or { accessToken } for OAuth.");
+    if (!apiKey && !options.accessToken && !options.auth) {
+      throw new ZebracatError(
+        'No credentials: pass { apiKey } (or set ZEBRACAT_API_KEY), pass { accessToken } from your own OAuth, or run `npx @zebracat/sdk login` and pass { auth: "account" }.',
+      );
+    }
+    if (typeof options.accessToken === "function" && options.refreshToken) {
+      throw new ZebracatError("refreshToken goes with an accessToken string; a function returns fresh tokens itself.");
     }
     if (options.refreshToken && !options.clientId) throw new ZebracatError("refreshToken needs the OAuth clientId it was issued to.");
     this.apiKey = apiKey;
-    this.accessToken = options.accessToken;
+    this.accessToken = typeof options.accessToken === "string" ? options.accessToken : undefined;
+    this.tokenFunction = typeof options.accessToken === "function" ? options.accessToken : undefined;
+    this.useStored = options.auth === "account";
     this.refreshToken = options.refreshToken;
     this.clientId = options.clientId;
     this.clientSecret = options.clientSecret;
     this.onTokenRefresh = options.onTokenRefresh;
-    let base = options.baseURL ?? env("ZEBRACAT_BASE_URL") ?? DEFAULT_BASE_URL;
-    while (base.endsWith("/")) base = base.slice(0, -1);
-    this.baseURL = base;
+    this.baseURL = resolveBaseURL(options.baseURL);
     this.timeoutMs = options.timeoutMs ?? 60_000;
     this.maxRetries = options.maxRetries ?? 3;
     this.maxRetryWaitMs = options.maxRetryWaitMs ?? 60_000;
@@ -147,8 +177,13 @@ export class Zebracat extends GeneratedOperations {
     this.fetchImpl = f.bind(globalThis);
   }
 
-  private authHeaders(): Record<string, string> {
-    return this.apiKey ? { "X-API-KEY": this.apiKey } : { Authorization: `Bearer ${this.accessToken}` };
+  /** `refused` is the stored access token the API just answered 401 to. */
+  private async authorize(refused?: string): Promise<{ headers: Record<string, string>; accessToken?: string }> {
+    if (this.useStored) return (await import("./account.js")).storedAuth(this.baseURL, this.fetchImpl, refused);
+    if (this.apiKey) return { headers: { "X-API-KEY": this.apiKey } };
+    const accessToken = this.tokenFunction ? await this.tokenFunction() : this.accessToken;
+    if (!accessToken) throw new ZebracatError("The accessToken function returned no token.");
+    return { headers: { Authorization: `Bearer ${accessToken}` }, accessToken };
   }
 
   private static safeToResend(op: OperationMeta): boolean {
@@ -184,14 +219,15 @@ export class Zebracat extends GeneratedOperations {
 
     let attempt = 0;
     let refreshed = false;
+    let refused: string | undefined;
     for (;;) {
-      const sentToken = this.accessToken;
+      const auth = op.auth ? await this.authorize(refused) : { headers: {} };
       const encoded = await encodeBody(op, body);
       let response: Response;
       try {
         response = await this.send(url, {
           method: op.method,
-          headers: { ...headers, ...encoded.headers, ...(op.auth ? this.authHeaders() : {}) },
+          headers: { ...headers, ...encoded.headers, ...auth.headers },
           body: encoded.body,
           redirect: "manual",
         }, timeoutMs, opts.signal);
@@ -208,10 +244,11 @@ export class Zebracat extends GeneratedOperations {
         throw new APIConnectionError(`${op.method} ${op.path} failed: ${(err as Error)?.message ?? err}`, requestId, err);
       }
 
-      if (response.status === 401 && op.auth && this.refreshToken && !refreshed) {
+      if (response.status === 401 && auth.accessToken && (this.refreshToken || this.useStored) && !refreshed) {
         refreshed = true;
         await response.body?.cancel();
-        await this.refresh(sentToken);
+        if (this.useStored) refused = auth.accessToken;
+        else await this.refresh(auth.accessToken);
         continue;
       }
       if (RETRY_STATUSES.has(response.status) && attempt < maxRetries && (response.status === 429 || Zebracat.safeToResend(op))) {
@@ -412,24 +449,6 @@ async function encodeBody(op: OperationMeta, body: Record<string, unknown> | und
     }
   }
   return { body: form, headers: {} };
-}
-
-function headersOf(response: Response): Record<string, string> {
-  const out: Record<string, string> = {};
-  response.headers.forEach((v, k) => {
-    out[k] = v;
-  });
-  return out;
-}
-
-async function readBody(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
 }
 
 async function parse(response: Response, requestId: string): Promise<unknown> {

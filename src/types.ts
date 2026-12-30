@@ -1,3 +1,5 @@
+import type { GeneratedOperations } from "./generated/operations.js";
+
 /** One API operation, as the generator read it from the OpenAPI document. */
 export interface OperationMeta {
   readonly operationId: string;
@@ -37,4 +39,29 @@ export interface RequestArgs {
   path: Record<string, string | number>;
   params: unknown;
   options: RequestOptions | undefined;
+}
+
+/** What `getAccount` answers. */
+export type Account = Awaited<ReturnType<GeneratedOperations["getAccount"]>>;
+
+/** How `login` signs the person in. Without `method` or `apiKey` it asks at the terminal. */
+export interface LoginOptions {
+  /** `"account"`: the browser, billed from the plan's credit. `"api_key"`: a key, billed from the API balance. */
+  method?: "account" | "api_key";
+  /** Check and store this key without asking. */
+  apiKey?: string;
+  /** False: print a link and ask for the code its page shows. Default: true when this machine can open a browser. */
+  browser?: boolean;
+  /** Milliseconds to wait for the browser (default 5 minutes). */
+  timeoutMs?: number;
+  /** Defaults to ZEBRACAT_BASE_URL, else https://api.zebracat.ai. */
+  baseURL?: string;
+  fetch?: typeof fetch;
+}
+
+/** The sign-in stored on this computer. */
+export interface SignIn {
+  method: "account" | "api_key";
+  baseURL: string;
+  account: Account;
 }
